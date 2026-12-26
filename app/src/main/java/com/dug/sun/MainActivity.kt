@@ -23,7 +23,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
@@ -31,13 +30,25 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
-import com.dug.sun.api.RetrofitClient
 import com.dug.sun.api.getErrorMessage
 import com.google.android.material.navigation.NavigationView
 import kotlinx.coroutines.launch
 import android.graphics.Typeface
 import android.util.Log
-class MainActivity : AppCompatActivity() {
+import com.google.firebase.BuildConfig
+
+//Firebase Remote Confid
+
+import com.google.firebase.remoteconfig.remoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
+
+import com.google.firebase.Firebase
+import com.google.firebase.remoteconfig.ConfigUpdate
+import com.google.firebase.remoteconfig.ConfigUpdateListener
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigException
+import com.google.firebase.remoteconfig.remoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
+class MainActivity : BaseActivity() {
 
     private lateinit var ivImage: ImageView
     private lateinit var overlayContainer: FrameLayout
@@ -49,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUsername: TextView
     private lateinit var tvPlanStart: TextView
     private lateinit var tvPlanEnd: TextView
+
 
     private val selectMeterLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -77,11 +89,9 @@ class MainActivity : AppCompatActivity() {
         window.setBackgroundDrawableResource(android.R.color.white)
         setContentView(R.layout.activity_main)
 
-        RetrofitClient.init(SessionManager(this))
-
         setupStatusBar()
         setupToolbarAndDrawer()
-       fetchPlanStatus()
+        checkRemoteConfig()
 
         val statusBarSpacer = findViewById<View>(R.id.statusBarSpacer)
         val rootLayout = findViewById<View>(R.id.rootLayout)
@@ -98,7 +108,6 @@ class MainActivity : AppCompatActivity() {
 
         ivImage = findViewById(R.id.ivImage)
         overlayContainer = findViewById(R.id.overlayContainer)
-        etText = findViewById(R.id.etText)
         etText = findViewById(R.id.etText)
 
         val meterTypeface = try {
@@ -145,53 +154,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnZoomIn).setOnClickListener { zoom(1.2f) }
         findViewById<Button>(R.id.btnZoomOut).setOnClickListener { zoom(0.8f) }
     }
-
-    private fun fetchPlanStatus() {
-        val sessionManager = SessionManager(this)
-        
-        // Initial load from session
-        tvUsername.text = sessionManager.getUsername() ?: "User"
-        tvPlanStart.text = "Plan Start: ${sessionManager.getPlanStart() ?: ""}"
-        tvPlanEnd.text = "Plan End: ${sessionManager.getPlanEnd() ?: ""}"
-
-        lifecycleScope.launch {
-            try {
-                val response = RetrofitClient.apiService.getPlanStatus()
-                if (response.isSuccessful) {
-                    response.body()?.let { plan ->
-                        // Update UI
-                        tvUsername.text = plan.username ?: "User"
-                        tvPlanStart.text = "Plan Start: ${plan.planStartDate ?: ""}"
-                        tvPlanEnd.text = "Plan End: ${plan.planEndDate ?: ""}"
-
-                        // Sync with session
-                        sessionManager.saveUserDetails(plan.username, plan.planStartDate, plan.planEndDate)
-
-                        if (plan.isExpired) {
-                            showExpirationDialog()
-                        }
-                    }
-                } else {
-                    val message = response.getErrorMessage()
-                    showErrorDialog(message)
-                }
-            } catch (e: Exception) {
-                showErrorDialog("Network error: ${e.message}")
-            }
-        }
-    }
-
-    private fun showErrorDialog(message: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Application Error")
-            .setMessage(message)
-            .setCancelable(false)
-            .setPositiveButton("Exit") { _, _ ->
-                finishAffinity()
-            }
-            .show()
-    }
-
     private fun showExpirationDialog() {
         AlertDialog.Builder(this)
             .setTitle("Plan Expired")
@@ -203,34 +165,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showLogoutConfirmation() {
-        AlertDialog.Builder(this)
-            .setTitle("Logout")
-            .setMessage("Are you sure you want to logout?")
-            .setPositiveButton("Yes") { _, _ ->
-                performLogout()
-            }
-            .setNegativeButton("No", null)
-            .show()
-    }
 
-    private fun performLogout() {
-        lifecycleScope.launch {
-            try {
-                val response = RetrofitClient.apiService.logout()
-                if (response.isSuccessful) {
-                    SessionManager(this@MainActivity).clearSession()
-                    startActivity(Intent(this@MainActivity, LoginActivity::class.java))
-                    finish()
-                } else {
-                    val message = response.getErrorMessage()
-                    Toast.makeText(this@MainActivity, "Logout failed: $message", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "Logout failed: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
 
     private fun setupStatusBar() {
         window.statusBarColor = Color.parseColor("#471A72")
@@ -269,7 +204,7 @@ class MainActivity : AppCompatActivity() {
                     selectMeterLauncher.launch(Intent(this, SelectMeterActivity::class.java))
                 }
                 R.id.nav_logout -> {
-                    showLogoutConfirmation()
+
                 }
             }
             drawerLayout.closeDrawer(GravityCompat.START)
@@ -439,4 +374,81 @@ class MainActivity : AppCompatActivity() {
             0f, 0f, 0f, 1f, 0f
         ))
     }
+
+
+    private fun checkRemoteConfig() {
+        try {
+            // 1. Double check initialization safety
+            if (com.google.firebase.FirebaseApp.getApps(this).isEmpty()) {
+                com.google.firebase.FirebaseApp.initializeApp(this)
+            }
+            if (com.google.firebase.FirebaseApp.getApps(this).isEmpty()) {
+                Log.w("RemoteConfig", "FirebaseApp is not initialized.")
+                return
+            }
+
+            val remoteConfig = Firebase.remoteConfig
+
+            // 2. Set interval dynamically (0 for development, 3600 for production)
+            val isDebug = BuildConfig.DEBUG
+            val fetchInterval = if (isDebug) 0L else 3600L
+
+            val configSettings = remoteConfigSettings {
+                minimumFetchIntervalInSeconds = fetchInterval
+            }
+            remoteConfig.setConfigSettingsAsync(configSettings)
+
+            // 3. Optional: Add local default fallback values
+            val defaults = mapOf("is_active" to false)
+            remoteConfig.setDefaultsAsync(defaults)
+
+            // 4. Initial fetch and activate cycle
+            remoteConfig.fetchAndActivate()
+                .addOnCompleteListener(this) { task ->
+                    if (isFinishing || isDestroyed) return@addOnCompleteListener
+                    if (task.isSuccessful) {
+                        val updated = task.result
+                        Log.d("RemoteConfig", "Fetch successful. Applied updates: $updated")
+                        processConfigValue(remoteConfig.getBoolean("is_active"))
+                    } else {
+                        Log.e("RemoteConfig", "Initial fetch failed", task.exception)
+                    }
+                }
+
+            // 5. Add a Real-time listener to detect console updates instantly
+            remoteConfig.addOnConfigUpdateListener(object : ConfigUpdateListener {
+                override fun onUpdate(configUpdate: ConfigUpdate) {
+                    Log.d("RemoteConfig", "Real-time update detected: ${configUpdate.updatedKeys}")
+                    if (configUpdate.updatedKeys.contains("is_active")) {
+                        remoteConfig.activate().addOnCompleteListener { task ->
+                            if (isFinishing || isDestroyed) return@addOnCompleteListener
+                            if (task.isSuccessful) {
+                                processConfigValue(remoteConfig.getBoolean("is_active"))
+                            }
+                        }
+                    }
+                }
+
+                override fun onError(error: FirebaseRemoteConfigException) {
+                    Log.e("RemoteConfig", "Real-time listener error", error)
+                }
+            })
+
+        } catch (e: Exception) {
+            Log.e("RemoteConfig", "Firebase RemoteConfig error: ${e.message}", e)
+        }
+    }
+
+    // 6. Extracted helper to process the value and avoid duplicate code
+    private fun processConfigValue(isActive: Boolean) {
+        Log.d("RemoteConfig", "isActive value: $isActive")
+        if (isActive) {
+            Log.d("RemoteConfig", "Status is Active!")
+        } else {
+            Log.d("RemoteConfig", "Status is Inactive!")
+            showExpirationDialog()
+        }
+    }
+
+
 }

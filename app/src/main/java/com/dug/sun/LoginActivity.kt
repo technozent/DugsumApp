@@ -9,14 +9,13 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.dug.sun.api.RetrofitClient
 import com.dug.sun.api.getErrorMessage
 import com.dug.sun.model.LoginRequest
 import kotlinx.coroutines.launch
 
-class LoginActivity : AppCompatActivity() {
+class LoginActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +33,7 @@ class LoginActivity : AppCompatActivity() {
 
             if (validateInputs(mobile, password)) {
                 performLogin(mobile, password)
+
             }
         }
     }

@@ -47,6 +47,8 @@ class DraggableTextBox @JvmOverloads constructor(
     private var startHeight = 0
     private var initialRotation = 0f
     private var startAngle = 0f
+    private var viewCenterX = 0f
+    private var viewCenterY = 0f
     private var isResizing = false
     private var isRotating = false
     
@@ -151,6 +153,12 @@ class DraggableTextBox @JvmOverloads constructor(
                 startWidth = width
                 startHeight = height
                 
+                // Capture stable center point for smooth rotation
+                val location = IntArray(2)
+                getLocationOnScreen(location)
+                viewCenterX = location[0] + width / 2f
+                viewCenterY = location[1] + height / 2f
+
                 initialRotation = rotation
                 startAngle = calculateAngle(event.rawX, event.rawY)
                 
@@ -194,11 +202,7 @@ class DraggableTextBox @JvmOverloads constructor(
     }
 
     private fun calculateAngle(rawX: Float, rawY: Float): Float {
-        val location = IntArray(2)
-        getLocationOnScreen(location)
-        val centerX = location[0] + width / 2f
-        val centerY = location[1] + height / 2f
-        return Math.toDegrees(kotlin.math.atan2((rawY - centerY).toDouble(), (rawX - centerX).toDouble())).toFloat()
+        return Math.toDegrees(kotlin.math.atan2((rawY - viewCenterY).toDouble(), (rawX - viewCenterX).toDouble())).toFloat()
     }
 
     override fun onDraw(canvas: Canvas) {

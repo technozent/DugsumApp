@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "492769086109",
+    "project_id": "dugsum-4caf8",
+    "storage_bucket": "dugsum-4caf8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:492769086109:android:11fa83b55f47ff7b4b6274",
+        "android_client_info": {
+          "package_name": "com.dug.sun"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAYkcZ9Z2YHBSO6wK2XEWAb81Ze_lH1RgA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
